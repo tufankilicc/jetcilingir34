@@ -199,6 +199,14 @@ NEIGHBORHOODS_BY_DISTRICT.update({
 
 NEIGHBORHOODS_BY_SLUG = {slugify(name): neighborhoods for name, neighborhoods in NEIGHBORHOODS_BY_DISTRICT.items()}
 
+# Full official neighborhood list per district, shown as text on district pages.
+# Only the neighborhoods in NEIGHBORHOODS_BY_DISTRICT get their own page.
+ALL_NEIGHBORHOODS_PATH = BASE_DIR / "data" / "istanbul-mahalleler.json"
+ALL_NEIGHBORHOODS_BY_SLUG = {
+    slugify(name): neighborhoods
+    for name, neighborhoods in json.loads(ALL_NEIGHBORHOODS_PATH.read_text(encoding="utf-8")).items()
+} if ALL_NEIGHBORHOODS_PATH.exists() else {}
+
 NEIGHBORHOOD_COPY_VARIANTS = [
     ("Kap\u0131da kald\u0131ysan\u0131z ilk ad\u0131m", "Anahtar\u0131n i\u00e7eride kalmas\u0131 veya kilidin d\u00f6nmemesi gibi durumlarda {neighborhood} b\u00f6lgesine mobil kap\u0131 a\u00e7ma deste\u011fi sa\u011fl\u0131yoruz.", "Kap\u0131 a\u00e7\u0131lamazsa servis \u00fccreti talep etmiyoruz."),
     ("G\u00fcvenli kilit de\u011fi\u015fimi", "Ta\u015f\u0131nma, anahtar kayb\u0131 veya g\u00fcvenlik endi\u015fesinde {neighborhood} ve {district} genelinde kilit g\u00f6be\u011fi ile barel de\u011fi\u015fimi yap\u0131yoruz.", "Uygun kilit se\u00e7imini kap\u0131 tipini kontrol ettikten sonra birlikte belirliyoruz."),
@@ -232,6 +240,31 @@ def title_case_tr(value):
     upper_map = str.maketrans({"i": "\u0130", "\u0131": "I"})
     words = value.translate(lower_map).lower().split()
     return " ".join(word[:1].translate(upper_map).upper() + word[1:] for word in words)
+
+
+def upper_tr(value):
+    """Uppercase Turkish text correctly (i -> İ, ı -> I)."""
+    return value.translate(str.maketrans({"i": "İ", "ı": "I"})).upper()
+
+
+# Neighborhood names that are not unique on their own: they have a page in more
+# than one district, or match a district name. Their H1 also names the district.
+_NEIGHBORHOOD_NAME_COUNTS = {}
+for _names in NEIGHBORHOODS_BY_DISTRICT.values():
+    for _name in _names:
+        _NEIGHBORHOOD_NAME_COUNTS[slugify(_name)] = _NEIGHBORHOOD_NAME_COUNTS.get(slugify(_name), 0) + 1
+AMBIGUOUS_NEIGHBORHOOD_SLUGS = {
+    name for name, count in _NEIGHBORHOOD_NAME_COUNTS.items() if count > 1
+} | set(DISTRICT_BY_SLUG)
+
+
+def h1_area_name(neighborhood_name, area_name):
+    """Place name shown in the H1: the neighborhood, plus the district when the name is ambiguous."""
+    if not neighborhood_name:
+        return area_name
+    if slugify(neighborhood_name) in AMBIGUOUS_NEIGHBORHOOD_SLUGS:
+        return f"{neighborhood_name} {area_name}"
+    return neighborhood_name
 
 
 SERVICE_PAGES = {
@@ -386,8 +419,22 @@ def render_template(path, template_path=TEMPLATE_PATH):
         neighborhood_content = f'<section class="neighborhoods" aria-labelledby="mahalleler-baslik"><h2 id="mahalleler-baslik">{escape(area_name)} Mahallelerinde Çilingir Hizmeti</h2><p>{escape(area_name)} ilçesinin seçili mahallelerinde kapı açma, kilit değişimi ve oto çilingir için mobil servis desteği sağlıyoruz.</p><div class="neighborhood-grid">{neighborhood_links}</div></section>'
     neighborhood_content = repair_text(neighborhood_content)
     if neighborhoods:
-        neighborhood_links = "".join(f'<a href="/istanbul/{slug}/{slugify(name)}-cilingir"><span>{escape(name)} \u00c7ilingir</span></a>' for name in neighborhoods)
-        neighborhood_content = f'<section class="neighborhoods" aria-labelledby="mahalleler-baslik"><h2 id="mahalleler-baslik">{escape(area_name)} Mahallelerinde \u00c7ilingir Hizmeti</h2><p>{escape(area_name)} il\u00e7esinin se\u00e7ili mahallelerinde kap\u0131 a\u00e7ma, kilit de\u011fi\u015fimi ve oto \u00e7ilingir i\u00e7in mobil servis deste\u011fi sa\u011fl\u0131yoruz.</p><div class="neighborhood-grid">{neighborhood_links}</div></section>'
+        neighborhood_links = "".join(f'<a href="/istanbul/{slug}/{slugify(name)}-cilingir"><span>{escape(name)} Çilingir</span></a>' for name in neighborhoods)
+        all_neighborhoods = ALL_NEIGHBORHOODS_BY_SLUG.get(slug, [])
+        all_neighborhoods_html = ""
+        if all_neighborhoods:
+            page_slugs = {slugify(name) for name in neighborhoods}
+            items = "".join(
+                f'<li><a href="/istanbul/{slug}/{slugify(name)}-cilingir">{escape(name)}</a></li>'
+                if slugify(name) in page_slugs else f"<li>{escape(name)}</li>"
+                for name in all_neighborhoods
+            )
+            all_neighborhoods_html = (
+                f'<h3 class="all-neighborhoods-title">{escape(area_name)} İlçesinin Tüm Mahalleleri</h3>'
+                f'<p>{escape(area_name)} ilçesine bağlı {len(all_neighborhoods)} mahallenin tamamında 7/24 kapı açma, kilit değişimi ve oto çilingir hizmeti veriyoruz.</p>'
+                f'<ul class="all-neighborhoods">{items}</ul>'
+            )
+        neighborhood_content = f'<section class="neighborhoods" aria-labelledby="mahalleler-baslik"><h2 id="mahalleler-baslik">{escape(area_name)} Mahallelerinde Çilingir Hizmeti</h2><p>{escape(area_name)} ilçesinin seçili mahallelerinde kapı açma, kilit değişimi ve oto çilingir için mobil servis desteği sağlıyoruz.</p><div class="neighborhood-grid">{neighborhood_links}</div>{all_neighborhoods_html}</section>'
     if neighborhood_name:
         variant_index = sum(ord(char) for char in f"{slug}-{neighborhood_slug}") % len(NEIGHBORHOOD_COPY_VARIANTS)
         variant_heading, variant_body, variant_note = NEIGHBORHOOD_COPY_VARIANTS[variant_index]
@@ -437,7 +484,7 @@ def render_template(path, template_path=TEMPLATE_PATH):
         "{{PHONE_TEL}}": PHONE_TEL,
         "{{WHATSAPP_NUMBER}}": WHATSAPP_NUMBER,
         "{{AREA_NAME}}": area_name,
-        "{{AREA_NAME_UPPER}}": area_name.upper(),
+        "{{AREA_NAME_UPPER}}": upper_tr(h1_area_name(neighborhood_name, area_name)),
         "{{PAGE_TITLE}}": f"{neighborhood_name + ' ' if neighborhood_name else ''}{area_name} JET \u00c7ilingir | 7/24 Acil \u00c7ilingir",
         "{{META_DESCRIPTION}}": f"{area_name} 7/24 acil çilingir hizmeti. JET Çilingir; kapı açma, kilit değişimi ve oto çilingir desteğiyle hızlıca yanınızda.",
         "{{AREA_LINKS}}": area_links,
