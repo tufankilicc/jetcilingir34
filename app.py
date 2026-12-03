@@ -17,6 +17,21 @@ PHONE_DISPLAY = "0535 88 99 555"
 PHONE_TEL = "+905358899555"
 WHATSAPP_NUMBER = "905358899555"
 
+# Business identity, matching the Google Business Profile (Kartal, Atalar).
+# Every page describes the same business with this single @id.
+BUSINESS_ID = f"{PUBLIC_DOMAIN}/#business"
+BUSINESS_ADDRESS = {
+    "@type": "PostalAddress",
+    "streetAddress": "Atalar Mahallesi, Beyaz Köşk Caddesi, Kuzu Sk. No: 2A",
+    "addressLocality": "Kartal",
+    "addressRegion": "İstanbul",
+    "postalCode": "34862",
+    "addressCountry": "TR",
+}
+BUSINESS_GEO = {"@type": "GeoCoordinates", "latitude": 40.90155146140337, "longitude": 29.17541068103692}
+BUSINESS_MAP_URL = "https://www.google.com/maps/search/?api=1&query=40.90155146140337,29.17541068103692"
+GOOGLE_BUSINESS_PROFILE_URL = "https://www.google.com/search?kgmid=/g/11nvv5bxg_"
+
 DISTRICTS = [
     "Adalar", "Arnavutk\u00f6y", "Ata\u015fehir", "Avc\u0131lar", "Ba\u011fc\u0131lar", "Bah\u00e7elievler",
     "Bak\u0131rk\u00f6y", "Ba\u015fak\u015fehir", "Bayrampa\u015fa", "Be\u015fikta\u015f", "Beykoz", "Beylikd\u00fcz\u00fc",
@@ -363,10 +378,14 @@ def render_template(path, template_path=TEMPLATE_PATH):
         )
     business_schema = {
         "@type": "Locksmith",
-        "@id": f"https://www.jetcilingir34.com{path}#business",
+        "@id": BUSINESS_ID,
         "name": "JET Çilingir",
-        "url": f"https://www.jetcilingir34.com{path if path != '/index.html' else '/'}",
+        "url": f"{PUBLIC_DOMAIN}/",
         "telephone": PHONE_TEL,
+        "address": BUSINESS_ADDRESS,
+        "geo": BUSINESS_GEO,
+        "hasMap": BUSINESS_MAP_URL,
+        "sameAs": [GOOGLE_BUSINESS_PROFILE_URL],
         "email": "info@jetcilingir34.com",
         "image": f"{PUBLIC_DOMAIN}/assets/og-image.svg",
         "logo": f"{PUBLIC_DOMAIN}/assets/favicon.svg",
